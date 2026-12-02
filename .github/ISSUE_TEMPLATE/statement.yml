@@ -1,0 +1,23 @@
+name: A statement does not match its source
+description: The Lean statement of a unit says something other than the problem it comes from.
+labels: [statement]
+body:
+  - type: input
+    id: unit
+    attributes:
+      label: Unit or statement
+      description: The unit number on the board, or the statement's declaration name.
+    validations:
+      required: true
+  - type: textarea
+    id: mismatch
+    attributes:
+      label: What differs
+      description: What the source says, what the Lean says, and where they part (quantifier order, a strict bound, a missing hypothesis, the direction of an implication, a trivially true existential).
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: A link to the problem's source.

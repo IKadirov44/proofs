@@ -1,0 +1,16 @@
+/- From PutnamBench (https://github.com/trishullab/PutnamBench, commit a635813f5edf297d928f9bd5ef8324a26bdde09c), lean4/src/putnam_1965_b5.lean, under the Apache License 2.0. The problem's wording is the MAA's and is left out here; read it at https://github.com/trishullab/PutnamBench/blob/a635813f5edf297d928f9bd5ef8324a26bdde09c/lean4/src/putnam_1965_b5.lean. -/
+import Mathlib
+
+open EuclideanGeometry Topology Filter Complex SimpleGraph.Walk
+
+namespace PutnamBench
+
+theorem putnam_1965_b5 {K : Type*}
+[Fintype K]
+(V E : ℕ)
+(hV : V = Nat.card K)
+(hE: 4*E ≤ V^2)
+: ∃ G : SimpleGraph K, G.edgeSet.ncard = E ∧ ∀ a : K, ∀ w : G.Walk a a, w.length ≠ 3 :=
+  sorry
+
+end PutnamBench

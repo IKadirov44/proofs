@@ -1,0 +1,17 @@
+/- From PutnamBench (https://github.com/trishullab/PutnamBench, commit a635813f5edf297d928f9bd5ef8324a26bdde09c), lean4/src/putnam_1966_b5.lean, under the Apache License 2.0. The problem's wording is the MAA's and is left out here; read it at https://github.com/trishullab/PutnamBench/blob/a635813f5edf297d928f9bd5ef8324a26bdde09c/lean4/src/putnam_1966_b5.lean. -/
+import Mathlib
+
+open Topology Filter
+
+namespace PutnamBench
+
+theorem putnam_1966_b5 (S : Finset (EuclideanSpace ℝ (Fin 2)))
+(hcard : S.card ≥ 3)
+(hS : ∀ s ⊆ S, s.card = 3 → ¬Collinear ℝ (s : Set (EuclideanSpace ℝ (Fin 2))))
+: ∃ L : ZMod S.card → (EuclideanSpace ℝ (Fin 2)), (∀ p ∈ S, ∃! i : ZMod S.card, p = L i) ∧
+∀ i j : ZMod S.card, i ≠ j → (∀ I : EuclideanSpace ℝ (Fin 2),
+(I ∈ segment ℝ (L i) (L (i + 1)) ∧ I ∈ segment ℝ (L j) (L (j + 1))) →
+I = L i ∨ I = L (i + 1) ∨ I = L j ∨ I = L (j + 1)) :=
+  sorry
+
+end PutnamBench

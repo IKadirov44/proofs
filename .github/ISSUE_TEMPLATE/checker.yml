@@ -1,0 +1,16 @@
+name: A problem with the checker or the board
+description: A verdict that looks wrong, a check that fails to run, or the board misbehaving. A way to get a false proof accepted goes to SECURITY.md instead.
+labels: [checker]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Pull request or unit
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true

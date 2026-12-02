@@ -1,0 +1,46 @@
+# Every hour, copy this repository's issues, pull requests, reviews, comments, releases, labels, and milestones into the archive repository on Thesis's Forgejo (git is mirrored there separately, every 10 minutes). Runs only where the archive is configured: the repository variable ARCHIVE_GIT (https://git.thsis.org/thsis/proofs-archive.git) and the secret ARCHIVE_TOKEN (a Forgejo token with write access to that repository). Forks have neither, so they never run it.
+name: archive
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: vars.ARCHIVE_GIT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - name: The archive repository
+        env:
+          ARCHIVE_GIT: ${{ vars.ARCHIVE_GIT }}
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          git -c "http.extraHeader=Authorization: token $ARCHIVE_TOKEN" clone --quiet "$ARCHIVE_GIT" "$RUNNER_TEMP/archive"
+          git -C "$RUNNER_TEMP/archive" checkout -q -B main
+      - name: Copy what changed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/archive.py "$RUNNER_TEMP/archive"
+      - name: Commit and push
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.ARCHIVE_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/archive"
+          git add -A
+          if git diff --cached --quiet; then echo "archive: nothing changed"; exit 0; fi
+          git -c user.name="Thesis archive" -c user.email="archive@thsis.org" commit -q -m "Archive $(date -u +%Y-%m-%dT%H:%MZ)"
+          git -c "http.extraHeader=Authorization: token $ARCHIVE_TOKEN" push -q origin HEAD:main

@@ -1,0 +1,47 @@
+# Send the check's verdict to the desk. Runs after `check` in the base repository's context with the webhook secret; it never checks out or runs the pull request's code, only reads the verdict artifact.
+name: report
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+permissions:
+  actions: read
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verdict
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Post the verdict, signed
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          THSIS_CHECKER_SECRET: ${{ secrets.THSIS_CHECKER_SECRET }}
+          PR_URL: ${{ github.event.workflow_run.pull_requests[0].url }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, re, urllib.request
+          v = json.load(open("verdict.json"))
+          pr = f"https://github.com/{os.environ['REPO']}/pull/{os.environ['PR_NUMBER']}"
+          # What was checked, for the desk's proof log. The commit comes from GitHub's own event, not from the artifact; the other fields are kept only when they have the expected shape.
+          text = lambda k, pattern: v.get(k) if isinstance(v.get(k), str) and re.fullmatch(pattern, v[k]) else None
+          provenance = {
+              "statementKey": text("statementKey", r"[^\s]{1,512}"),
+              "proofPath": text("proofPath", r"Proofs/Unit[0-9]+\.lean"),
+              "proofSha256": text("proofSha256", r"[0-9a-f]{64}"),
+              "commit": os.environ.get("HEAD_SHA") or None,
+              "toolchain": text("toolchain", r"[A-Za-z0-9_./:+-]{1,128}"),
+              "mathlib": text("mathlib", r"[0-9a-f]{7,64}"),
+              "formalConjectures": text("formalConjectures", r"[0-9a-f]{7,64}"),
+          }
+          body = json.dumps({"pullRequest": pr, "accepted": bool(v.get("accepted")), "details": {"reasons": v.get("reasons", []), "axioms": v.get("axioms"), **provenance}}).encode()
+          sig = "sha256=" + hmac.new(os.environ["THSIS_CHECKER_SECRET"].encode(), body, hashlib.sha256).hexdigest()
+          req = urllib.request.Request(os.environ["BACKEND_URL"].rstrip("/") + "/checker/verdict", data=body, method="POST", headers={"content-type": "application/json", "x-thsis-signature": sig})
+          print(urllib.request.urlopen(req, timeout=30).read().decode())
+          PY

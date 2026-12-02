@@ -1,0 +1,74 @@
+# Decide a submission. Runs on the pull request with no secrets: the proof is untrusted code, so nothing here can be leaked or used to post a verdict.
+# The checker script comes from the Thesis checker at a pinned ref, never from the pull request.
+name: check
+on:
+  pull_request:
+    paths: ["Proofs/**"]
+permissions:
+  contents: read
+env:
+  BACKEND_URL: ${{ vars.BACKEND_URL }}
+  CHECKER_URL: ${{ vars.THSIS_CHECKER_URL }}
+  # swarm's repository and a pinned ref (a tag or a commit): swarmcheck, the kernel replay tool both kinds of unit are judged by, is built from it.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The unit this pull request is for
+        id: unit
+        run: |
+          base="origin/${{ github.base_ref }}"
+          added=$(git diff --name-only --diff-filter=A "$base"...HEAD -- Proofs/ | head -n 1)
+          n=$(echo "$added" | sed -n 's#^Proofs/Unit\([0-9][0-9]*\)\.lean$#\1#p')
+          [ -n "$n" ] || { echo "No Proofs/Unit<N>.lean added"; exit 1; }
+          echo "unit=$n" >> "$GITHUB_OUTPUT"
+          echo "base=$(git merge-base "$base" HEAD)" >> "$GITHUB_OUTPUT"
+      - name: The posted statement, from the desk's public API
+        run: |
+          curl -fsS "$BACKEND_URL/units/${{ steps.unit.outputs.unit }}" -o "$RUNNER_TEMP/unit.json"
+          python3 - "$RUNNER_TEMP/unit.json" "$RUNNER_TEMP/statements.json" <<'PY'
+          import json, sys
+          u = json.load(open(sys.argv[1]))
+          s = u["statement"]
+          json.dump({"commit": s["commit"], "toolchain": s["toolchain"], "statements": [{"key": s["key"], "declaration": s["declaration"], "module": s["module"]}]}, open(sys.argv[2], "w"))
+          print(s["key"])
+          PY
+          echo "KEY=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/unit.json'))['statement']['key'])")" >> "$GITHUB_ENV"
+          echo "KIND=$(python3 -c "import json;print(json.load(open('$RUNNER_TEMP/unit.json'))['unit']['kind'])")" >> "$GITHUB_ENV"
+      - name: The checker, from its pinned ref
+        run: curl -fsS "$CHECKER_URL/scripts/check.py" -o "$RUNNER_TEMP/check.py"
+      - name: Lean and the Mathlib cache
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: lake exe cache get
+      - name: The sandbox (bubblewrap; Ubuntu's runners block the user namespaces it needs until this sysctl is set)
+        run: |
+          sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: swarmcheck, from its sources on the checker's site, on this project's toolchain
+        run: |
+          dir="$RUNNER_TEMP/swarmcheck"
+          curl -fsS "$CHECKER_URL/swarmcheck" -o "$RUNNER_TEMP/swarmcheck.list"
+          while IFS= read -r f; do
+            case "$f" in ""|/*|*..*) continue ;; esac
+            mkdir -p "$dir/$(dirname "$f")"
+            curl -fsS "$CHECKER_URL/swarmcheck/$f" -o "$dir/$f"
+          done < "$RUNNER_TEMP/swarmcheck.list"
+          cmp lean-toolchain "$dir/lean-toolchain" || { echo "swarmcheck is pinned to another toolchain than this project"; exit 1; }
+          (cd "$dir" && lake build)
+          echo "THSIS_SWARMCHECK=$dir/.lake/build/bin/swarmcheck" >> "$GITHUB_ENV"
+      - name: Check
+        run: |
+          python3 "$RUNNER_TEMP/check.py" --project . --unit "${{ steps.unit.outputs.unit }}" --statements "$RUNNER_TEMP/statements.json" --statement-key "$KEY" --kind "$KIND" --base "${{ steps.unit.outputs.base }}" --sandbox on > "$RUNNER_TEMP/verdict.json" || true
+          cat "$RUNNER_TEMP/verdict.json"
+          python3 -c "import json,sys; sys.exit(0 if json.load(open('$RUNNER_TEMP/verdict.json'))['accepted'] else 1)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict
+          path: ${{ runner.temp }}/verdict.json

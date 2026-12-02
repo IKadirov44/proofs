@@ -1,0 +1,17 @@
+name = "thsis-proofs"
+defaultTargets = ["Proofs"]
+
+# The statements: formal-conjectures at the commit the desk posts from. A new pin is a new desk export.
+[[require]]
+name = "formal_conjectures"
+git = "https://github.com/google-deepmind/formal-conjectures"
+rev = "f606af160664c5a10952e9a957b100a1cd45bbeb"
+
+# Statements vendored from other benchmarks on the same Mathlib (PutnamBench, Apache 2.0; see Statements/PutnamBench), one module per problem, written by checker/scripts/export_putnam.py.
+[[lean_lib]]
+name = "Statements"
+globs = ["Statements.+"]
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]

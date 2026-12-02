@@ -1,0 +1,10 @@
+.lake/
+Checks/
+.thsis/
+thsis.sh
+__pycache__/
+
+# env files hold secrets; only the template is tracked
+.env
+.env.*
+!.env.example
